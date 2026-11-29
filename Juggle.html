@@ -1,0 +1,811 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Juggle</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Guess the song you just scrobbled on Last.fm from its pixelated cover.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:wght@400;500;700;800&display=swap">
+<style>
+/* Layout: Material 3 Expressive, dark scheme. Big top-rounded surface cards rising from the bottom edge;
+   home = demo card + start card side by side, game = one centred card. Every colour derives from
+   --h (hue) and --c (chroma), which animate when the palette follows the cover art. */
+@property --h { syntax: '<number>'; inherits: true; initial-value: 22; }
+@property --c { syntax: '<number>'; inherits: true; initial-value: 0.2; }
+:root {
+  --h: 22; --c: 0.2;
+  --bg:            oklch(0.20 calc(var(--c) * 0.16) var(--h));
+  --surface:       oklch(0.265 calc(var(--c) * 0.17) var(--h));
+  --surface-hi:    oklch(0.33 calc(var(--c) * 0.2) var(--h));
+  --surface-top:   oklch(0.38 calc(var(--c) * 0.22) var(--h));
+  --primary:       oklch(0.84 calc(var(--c) * 0.55) var(--h));
+  --on-primary:    oklch(0.28 calc(var(--c) * 0.5) var(--h));
+  --primary-cont:  oklch(0.42 calc(var(--c) * 0.6) var(--h));
+  --on-primary-cont: oklch(0.93 calc(var(--c) * 0.25) var(--h));
+  --tertiary:      oklch(0.85 calc(var(--c) * 0.45) calc(var(--h) + 60));
+  --on-surface:    oklch(0.94 calc(var(--c) * 0.06) var(--h));
+  --on-surface-var:oklch(0.82 calc(var(--c) * 0.12) var(--h));
+  --outline:       oklch(0.62 calc(var(--c) * 0.12) var(--h));
+  --outline-var:   oklch(0.42 calc(var(--c) * 0.12) var(--h));
+  --error:         oklch(0.80 0.11 25);
+  --error-cont:    oklch(0.40 0.13 25);
+  --on-error-cont: oklch(0.93 0.04 25);
+  --scrim:         oklch(0.1 0.01 var(--h) / 0.6);
+
+  --font: "Google Sans Flex", "Google Sans", "Roboto Flex", system-ui, sans-serif;
+  --display: 800 clamp(2.75rem, 2rem + 3.5vw, 4.5rem)/1.05 var(--font);
+  --headline: 400 clamp(1.4rem, 1.1rem + 1.1vw, 2rem)/1.25 var(--font);
+  --title: 700 clamp(1.5rem, 1.2rem + 1vw, 2.15rem)/1.2 var(--font);
+  --body: 400 1.25rem/1.4 var(--font);
+  --label: 500 1.15rem/1 var(--font);
+  --small: 400 0.875rem/1.35 var(--font);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  color-scheme: dark;
+  transition: --h 1.4s var(--ease), --c 1.4s var(--ease);
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--on-surface); font: var(--body);
+  display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+a { color: var(--primary); }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+
+/* top bar */
+.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding-block: 18px 14px; min-height: 76px; }
+.icon-btn { width: 48px; height: 48px; border-radius: 50%; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--on-surface); transition: background .2s, border-radius .25s var(--spring); }
+.icon-btn:hover { background: color-mix(in oklch, var(--on-surface) 10%, transparent); }
+.icon-btn:active { border-radius: 14px; }
+.icon-btn svg { width: 26px; height: 26px; }
+.start-link { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--on-surface); font: 700 2.1rem/1 var(--font); cursor: pointer; padding: 6px 14px 6px 8px; border-radius: 999px; transition: background .2s, border-radius .25s var(--spring); }
+.start-link:hover { background: color-mix(in oklch, var(--on-surface) 8%, transparent); }
+.start-link:active { border-radius: 16px; }
+.start-link svg { width: 30px; height: 30px; }
+
+/* views */
+main { flex: 1; display: flex; min-height: 0; }
+.view { flex: 1; display: none; gap: 52px; justify-content: center; align-items: stretch; }
+.view.on { display: flex; }
+.card { background: var(--surface); border-radius: 72px 72px 0 0; padding: 52px 60px 28px; display: flex; flex-direction: column; min-width: 0; animation: rise .6s var(--ease) both; }
+@keyframes rise { from { transform: translateY(40px); opacity: .0; } }
+#home .card { flex: 1 1 0; max-width: 930px; padding-inline: 48px; }
+#home .art { width: clamp(180px, 15vw, 290px); border-radius: 44px; }
+#game .card { flex: 0 1 930px; }
+.card-foot { margin-top: auto; padding-top: 28px; font: var(--small); color: var(--on-surface-var); display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; text-align: center; }
+.card-foot a { color: var(--on-surface-var); }
+
+/* logo */
+.logo { display: flex; justify-content: center; align-items: center; gap: 18px; color: var(--primary); text-decoration: none; background: none; border: 0; cursor: pointer; padding: 0; margin-inline: auto; }
+.logo svg { width: clamp(46px, 4vw, 66px); height: auto; }
+.logo span { font: var(--display); letter-spacing: -0.02em; }
+.tagline { font: var(--headline); color: var(--primary); text-align: center; text-wrap: balance; margin: 26px 0 0; }
+.tagline b { display: block; font-weight: 800; font-size: 1.3em; margin-top: 4px; }
+
+/* the play area (shared by demo and game) */
+.play { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; margin-top: 52px; }
+.art { position: relative; width: clamp(220px, 22vw, 316px); aspect-ratio: 1; max-width: 100%; border-radius: 56px; overflow: hidden; background: var(--surface-hi); transition: border-radius .5s var(--spring); }
+.art canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.art.revealed { border-radius: 28px; }
+.art .loader { position: absolute; inset: 0; display: grid; place-items: center; }
+.hints h2 { font: var(--title); color: var(--primary); margin: 0 0 6px; }
+.hints ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.hints li { font: var(--body); color: var(--on-surface); animation: pop .45s var(--spring) both; }
+.hints li.jumble { font-weight: 700; color: var(--tertiary); letter-spacing: 0.04em; }
+.hints li.jumble small { display: block; font: var(--small); letter-spacing: 0; color: var(--on-surface-var); }
+@keyframes pop { from { transform: translateY(8px) scale(.97); opacity: 0; } }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { border: 0; background: var(--surface-hi); color: var(--on-surface); font: var(--label); padding: 10px 20px; border-radius: 999px; cursor: pointer; transition: background .2s, border-radius .3s var(--spring), transform .3s var(--spring); display: inline-flex; align-items: center; gap: 6px; }
+.chip:hover:not(:disabled) { background: var(--surface-top); }
+.chip:active:not(:disabled) { border-radius: 12px; transform: scale(.96); }
+.chip:disabled { opacity: .38; cursor: default; }
+.chip .count { font: var(--small); color: var(--on-surface-var); }
+.chip.danger { color: var(--error); }
+
+/* outlined text field */
+.field { margin: 26px 0 0; border: 1.5px solid var(--outline); border-radius: 18px; padding: 0 10px 0 28px; display: flex; align-items: center; min-width: 0; transition: border-color .2s; }
+.field legend { font: var(--small); color: var(--on-surface-var); padding: 0 4px; margin-left: -20px; }
+.field:focus-within { border-color: var(--primary); border-width: 2px; }
+.field:focus-within legend { color: var(--primary); }
+.field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font: var(--body); padding: 14px 0 22px; caret-color: var(--primary); }
+.field.bad { border-color: var(--error); animation: shake .4s; }
+.field.ok { border-color: var(--primary); }
+@keyframes shake { 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
+.field .icon-btn { margin-top: -6px; color: var(--primary); }
+.field .check { width: 26px; height: 26px; color: var(--primary); margin: -6px 10px 0; flex: none; }
+.demo-caret { display: inline-block; width: 2px; height: 1.1em; background: var(--on-surface); vertical-align: -0.15em; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.demo-field-text { flex: 1; padding: 14px 0 22px; white-space: nowrap; overflow: hidden; }
+
+/* start card */
+.start h1 { font: var(--display); color: var(--primary); text-align: center; margin: 0; }
+.start p.lede { font: var(--headline); color: var(--primary); margin: 22px 0 0; text-wrap: balance; }
+.status { font: var(--small); color: var(--on-surface-var); margin: 12px 4px 0; min-height: 1.4em; }
+.status.err { color: var(--error); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; align-items: center; }
+.btn { border: 0; border-radius: 999px; padding: 16px 30px; font: var(--label); cursor: pointer; display: inline-flex; align-items: center; gap: 10px; transition: border-radius .3s var(--spring), transform .3s var(--spring), background .2s, filter .2s; }
+.btn:active:not(:disabled) { border-radius: 14px; transform: scale(.97); }
+.btn.filled { background: var(--primary); color: var(--on-primary); }
+.btn.filled:hover:not(:disabled) { filter: brightness(1.06); }
+.btn.tonal { background: var(--primary-cont); color: var(--on-primary-cont); }
+.btn.text { background: transparent; color: var(--primary); padding-inline: 18px; }
+.btn.text:hover { background: color-mix(in oklch, var(--primary) 10%, transparent); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn svg { width: 22px; height: 22px; }
+.keyhelp { font: var(--small); color: var(--on-surface-var); margin-top: 10px; }
+
+/* round label */
+.round-meta { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.tag { font: var(--small); padding: 6px 14px; border-radius: 999px; background: var(--surface-hi); color: var(--on-surface-var); }
+.tag.demo { background: var(--primary-cont); color: var(--on-primary-cont); }
+
+/* expressive loading indicator: morphing shape */
+.morph { width: 56px; height: 56px; background: var(--primary); animation: morph 1.6s var(--ease) infinite; }
+@keyframes morph {
+  0%   { border-radius: 50%; transform: rotate(0) scale(.8); }
+  33%  { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; transform: rotate(120deg) scale(1); }
+  66%  { border-radius: 18%; transform: rotate(240deg) scale(.9); }
+  100% { border-radius: 50%; transform: rotate(360deg) scale(.8); }
+}
+
+/* snackbar */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 140%); background: var(--error-cont); color: var(--on-error-cont); padding: 16px 22px 16px 18px; border-radius: 20px; font: 500 1.05rem/1.3 var(--font); display: flex; gap: 12px; align-items: center; max-width: calc(100vw - 32px); box-shadow: 0 8px 28px oklch(0 0 0 / .35); transition: transform .45s var(--spring); z-index: 40; }
+.toast.on { transform: translate(-50%, 0); }
+.toast svg { width: 24px; height: 24px; flex: none; color: var(--error); }
+
+/* dialogs */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; padding: 16px; z-index: 30; animation: fade .25s both; }
+@keyframes fade { from { opacity: 0; } }
+.dialog { background: var(--surface-hi); border-radius: 36px; padding: 32px; width: min(520px, 100%); max-height: calc(100% - 32px); overflow: auto; animation: grow .45s var(--spring) both; }
+@keyframes grow { from { transform: scale(.9); opacity: 0; } }
+.dialog h2 { font: var(--title); margin: 0 0 8px; color: var(--on-surface); }
+.dialog .sub { color: var(--on-surface-var); margin: 0; }
+.result-art { width: 200px; max-width: 70%; aspect-ratio: 1; border-radius: 32px; overflow: hidden; margin: 0 auto 22px; background: var(--surface-top); }
+.result-art canvas { width: 100%; height: 100%; display: block; }
+.answer { text-align: center; }
+.answer .title { font: 800 1.9rem/1.15 var(--font); color: var(--primary); margin: 6px 0 4px; text-wrap: balance; overflow-wrap: anywhere; }
+.answer .by { color: var(--on-surface-var); font: var(--body); overflow-wrap: anywhere; }
+.dialog .btn-row { justify-content: flex-end; }
+.answer + .btn-row { justify-content: center; }
+.stat-line { font: var(--small); color: var(--on-surface-var); text-align: center; margin-top: 10px; }
+
+.setting { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 18px 0; border-bottom: 1px solid var(--outline-var); }
+.setting:last-of-type { border-bottom: 0; }
+.setting .txt { min-width: 0; }
+.setting .txt b { display: block; font: 500 1.1rem/1.3 var(--font); }
+.setting .txt span { font: var(--small); color: var(--on-surface-var); }
+.switch { position: relative; width: 52px; height: 32px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch .track { position: absolute; inset: 0; border-radius: 999px; background: var(--surface-top); border: 2px solid var(--outline); transition: background .2s, border-color .2s; }
+.switch .thumb { position: absolute; top: 50%; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); transform: translateY(-50%); transition: all .3s var(--spring); }
+.switch input:checked ~ .track { background: var(--primary); border-color: var(--primary); }
+.switch input:checked ~ .thumb { left: 24px; width: 24px; height: 24px; background: var(--on-primary); }
+.switch input:focus-visible ~ .track { outline: 3px solid var(--primary); outline-offset: 2px; }
+.dialog .field { margin-top: 10px; }
+.dialog .field input { font-size: 1rem; padding: 10px 0 16px; }
+
+@media (max-width: 1100px) {
+  #home.view { flex-direction: column; gap: 24px; }
+  #home .card { max-width: none; flex: none; border-radius: 48px; }
+  #home .card.start { order: -1; }
+  #home .card.start, #home .card.demo { padding-bottom: 36px; }
+  main { padding-bottom: 24px; }
+}
+@media (max-width: 700px) {
+  .card { padding: 32px 22px 22px; border-radius: 40px 40px 0 0; }
+  #home .card { border-radius: 36px; }
+  .play { grid-template-columns: 1fr; justify-items: center; margin-top: 30px; text-align: center; }
+  .chips { justify-content: center; }
+  .art { width: min(260px, 100%); border-radius: 44px; }
+  .field { padding-left: 18px; }
+  .field legend { margin-left: -10px; }
+  .start-link { font-size: 1.6rem; }
+  .topbar { min-height: 64px; padding-block: 10px 10px; }
+  .dialog { padding: 24px; border-radius: 28px; }
+  :root { --body: 400 1.1rem/1.4 var(--font); --label: 500 1.05rem/1 var(--font); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.5l5 5L19.5 7"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></symbol>
+  <symbol id="i-err" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 64 64">
+    <g fill="currentColor">
+      <circle cx="30" cy="32" r="4.6"/><circle cx="30" cy="20.5" r="3.4"/><circle cx="30" cy="43.5" r="3.4"/>
+      <circle cx="30" cy="10" r="2.4"/><circle cx="30" cy="54" r="2.4"/>
+      <circle cx="19" cy="26" r="3"/><circle cx="19" cy="38" r="3"/><circle cx="19" cy="15.5" r="2"/><circle cx="19" cy="48.5" r="2"/>
+      <circle cx="9.5" cy="32" r="2.2"/><circle cx="9.5" cy="21.5" r="1.6"/><circle cx="9.5" cy="42.5" r="1.6"/>
+    </g>
+    <path d="M36 6a26 26 0 0 1 0 52" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<header class="topbar">
+  <button class="start-link" id="topStart" type="button"><svg><use href="#i-play"/></svg>Start</button>
+  <button class="icon-btn" id="openSettings" type="button" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section class="view on" id="home" aria-label="Home">
+    <div class="card demo">
+      <button class="logo" type="button" tabindex="-1"><svg><use href="#i-logo"/></svg><span>Juggle</span></button>
+      <p class="tagline">A game where you guess a song by its cover, <b>but pixelated.</b></p>
+      <div class="play" aria-hidden="true">
+        <div class="art" id="demoArt"><canvas width="600" height="600"></canvas></div>
+        <div class="hints">
+          <h2>Hints</h2>
+          <ul>
+            <li>This artist is from South Korea</li>
+            <li>Released 24 July 2026</li>
+            <li>You scrobbled this 4 times</li>
+          </ul>
+          <div class="chips"><span class="chip">Hint</span><span class="chip">Unpixelate</span><span class="chip">Jumble</span><span class="chip">Give up</span></div>
+        </div>
+      </div>
+      <fieldset class="field" aria-hidden="true"><legend>Type in your guess</legend><span class="demo-field-text"><span id="demoTyped"></span><span class="demo-caret"></span></span></fieldset>
+      <div class="card-foot"><span>Music data and artwork from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a></span></div>
+    </div>
+
+    <div class="card start">
+      <h1>Start</h1>
+      <p class="lede">To start, enter your Last.fm username.</p>
+      <form id="startForm" novalidate>
+        <fieldset class="field" id="userField"><legend>Last.fm username</legend>
+          <input id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. rj">
+          <svg class="check" id="userCheck" hidden><use href="#i-check"/></svg>
+        </fieldset>
+        <fieldset class="field" id="keyField" hidden><legend>Last.fm API key</legend>
+          <input id="apiKeyStart" name="apikey" autocomplete="off" spellcheck="false" placeholder="32-character key">
+        </fieldset>
+        <p class="keyhelp" id="keyHelp" hidden>Juggle needs a free Last.fm API key. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Create one here</a>, paste it above, and it stays in this browser.</p>
+        <p class="status" id="startStatus" role="status"></p>
+        <div class="btn-row">
+          <button class="btn filled" id="startBtn" type="submit"><svg><use href="#i-play"/></svg>Start guessing</button>
+          <button class="btn text" id="demoBtn" type="button">Try a demo round</button>
+        </div>
+      </form>
+      <div class="card-foot">
+        <span>Juggle reads your recent scrobbles. Nothing is posted to your account.</span>
+        <span>Powered by <a href="https://www.last.fm/api" target="_blank" rel="noopener">AudioScrobbler</a> · Data from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section class="view" id="game" aria-label="Game">
+    <div class="card">
+      <button class="logo" id="homeLogo" type="button" aria-label="Back to home"><svg><use href="#i-logo"/></svg><span>Juggle</span></button>
+      <div class="round-meta" id="roundMeta"></div>
+      <div class="play">
+        <div class="art" id="gameArt"><canvas width="600" height="600"></canvas><div class="loader" id="artLoader"><div class="morph"></div></div></div>
+        <div class="hints">
+          <h2>Hints</h2>
+          <ul id="hintList" aria-live="polite"></ul>
+          <div class="chips">
+            <button class="chip" id="hintBtn" type="button">Hint <span class="count" id="hintCount"></span></button>
+            <button class="chip" id="pixBtn" type="button">Unpixelate <span class="count" id="pixCount"></span></button>
+            <button class="chip" id="jumbleBtn" type="button">Jumble</button>
+            <button class="chip danger" id="giveUpBtn" type="button">Give up</button>
+          </div>
+        </div>
+      </div>
+      <form id="guessForm" novalidate>
+        <fieldset class="field" id="guessField"><legend>Type in your guess</legend>
+          <input id="guess" name="guess" autocomplete="off" spellcheck="false" placeholder="Song name">
+          <button class="icon-btn" type="submit" aria-label="Submit guess"><svg><use href="#i-send"/></svg></button>
+        </fieldset>
+      </form>
+      <p class="status" id="gameStatus"></p>
+      <div class="card-foot"><span>Music data and artwork from <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a></span><span id="trackLink"></span></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="alert"><svg><use href="#i-err"/></svg><span id="toastText"></span></div>
+<div id="dialogHost"></div>
+
+<script>
+/* ============ Config ============ */
+// Paste your Last.fm API key here before hosting, or let players enter their own in Settings.
+const LASTFM_API_KEY = '';
+const PIX_LEVELS = [4, 6, 9, 14, 22, 34];   // blocks per side; each Unpixelate moves one step
+const DEFAULT_THEME = { h: 22, c: 0.2 };    // dark red, vibrant
+
+/* ============ Storage ============ */
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem('juggle') || '{}'); } catch { return {}; } },
+  set(patch) { try { localStorage.setItem('juggle', JSON.stringify({ ...store.get(), ...patch })); } catch {} }
+};
+const prefs = Object.assign({ adaptive: true, apiKey: '', username: '' }, store.get());
+const apiKey = () => (prefs.apiKey || LASTFM_API_KEY).trim();
+
+/* ============ Helpers ============ */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = n => Math.floor(Math.random() * n);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const compact = n => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const plural = (n, w) => `${n.toLocaleString('en')} ${w}${n == 1 ? '' : 's'}`;
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
+
+function norm(s) {
+  return (s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function baseTitle(t) {
+  return (t || '')
+    .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '')
+    .replace(/\s+-\s+.*$/, '')
+    .replace(/\s+(feat\.?|ft\.?|featuring)\s.*$/i, '')
+    .trim() || t;
+}
+function lev(a, b) {
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[m][n];
+}
+function isCorrect(guess, title) {
+  const g = norm(guess).replace(/\s+/g, ''); if (!g) return false;
+  const targets = [norm(title), norm(baseTitle(title))].map(t => t.replace(/\s+/g, ''));
+  return targets.some(t => t && (g === t || (t.length >= 7 && lev(g, t) <= 1)));
+}
+function jumble(text) {
+  return text.split(/(\s+)/).map(w => {
+    if (/^\s+$/.test(w) || [...w].length < 2) return w;
+    const chars = [...w];
+    if (new Set(chars.map(c => c.toLowerCase())).size < 2) return w;
+    let out, tries = 0;
+    do { out = shuffle(chars).join(''); } while (out.toLowerCase() === w.toLowerCase() && ++tries < 20);
+    return out;
+  }).join('');
+}
+
+/* ============ Colour (palette follows the cover) ============ */
+function rgbToOklch(r, g, b) {
+  const lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  r = lin(r); g = lin(g); b = lin(b);
+  const l = Math.cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b);
+  const m = Math.cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b);
+  const s = Math.cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b);
+  const L = 0.2104542553*l + 0.7936177850*m - 0.0040720468*s;
+  const A = 1.9779984951*l - 2.4285922050*m + 0.4505937099*s;
+  const B = 0.0259040371*l + 0.7827717662*m - 0.8086757660*s;
+  return { L, C: Math.hypot(A, B), H: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360 };
+}
+function seedColor(source) {
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 24;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(source, 0, 0, 24, 24);
+    const d = x.getImageData(0, 0, 24, 24).data;
+    // score hue buckets by chroma-weighted population, like Material's quantize + score
+    const buckets = new Array(36).fill(0).map(() => ({ w: 0, c: 0 }));
+    for (let i = 0; i < d.length; i += 4) {
+      const { L, C, H } = rgbToOklch(d[i], d[i+1], d[i+2]);
+      if (L < 0.15 || L > 0.97) continue;
+      const k = Math.floor(H / 10) % 36, w = C * C * 40 + 0.02;
+      buckets[k].w += w; buckets[k].c = Math.max(buckets[k].c, C);
+    }
+    let best = -1, bi = 0;
+    buckets.forEach((b, i) => { const s = b.w + (buckets[(i+35)%36].w + buckets[(i+1)%36].w) * 0.5; if (s > best) { best = s; bi = i; } });
+    const chroma = buckets[bi].c;
+    return { h: bi * 10 + 5, c: Math.max(0.07, Math.min(0.24, chroma * 1.15)) };
+  } catch { return null; }   // cross-origin image without CORS: keep the current palette
+}
+function applyTheme(t) {
+  const root = document.documentElement;
+  // take the short way round the hue wheel
+  const cur = parseFloat(getComputedStyle(root).getPropertyValue('--h')) || DEFAULT_THEME.h;
+  let h = t.h; while (h - cur > 180) h -= 360; while (cur - h > 180) h += 360;
+  root.style.setProperty('--h', h.toFixed(1));
+  root.style.setProperty('--c', t.c.toFixed(3));
+}
+const resetTheme = () => applyTheme(DEFAULT_THEME);
+
+/* ============ Pixelation ============ */
+function drawPixelated(canvas, src, blocks) {
+  const x = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  x.clearRect(0, 0, W, H);
+  if (!src) return;
+  if (!blocks) { x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H); return; }
+  const t = document.createElement('canvas'); t.width = t.height = blocks;
+  const tx = t.getContext('2d'); tx.imageSmoothingEnabled = true; tx.imageSmoothingQuality = 'high';
+  tx.drawImage(src, 0, 0, blocks, blocks);
+  x.imageSmoothingEnabled = false; x.drawImage(t, 0, 0, W, H);
+}
+
+/* Procedural covers for the home demo and demo rounds (invented, not real artwork) */
+function makeCover(pal, seed) {
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const c = document.createElement('canvas'); c.width = c.height = 600; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 600, 80);
+  pal.bands.forEach((col, i) => g.addColorStop(i / (pal.bands.length - 1), col));
+  x.fillStyle = g; x.fillRect(0, 0, 600, 600);
+  for (let i = 0; i < 7; i++) {
+    const rx = r() * 600, ry = r() * 600, rad = 60 + r() * 170;
+    const rg = x.createRadialGradient(rx, ry, 0, rx, ry, rad);
+    const col = pal.accents[i % pal.accents.length];
+    rg.addColorStop(0, col); rg.addColorStop(1, col + '00');
+    x.fillStyle = rg; x.fillRect(0, 0, 600, 600);
+  }
+  x.globalAlpha = 0.9; x.fillStyle = pal.ink;
+  x.beginPath(); x.arc(150 + r() * 300, 200 + r() * 200, 50 + r() * 50, 0, Math.PI * 2); x.fill();
+  x.globalAlpha = 0.5; x.strokeStyle = pal.ink; x.lineWidth = 6;
+  for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(0, 420 + i * 26 + r() * 8); x.bezierCurveTo(200, 380 + i * 30, 400, 470 + i * 20, 600, 410 + i * 28); x.stroke(); }
+  x.globalAlpha = 1; return c;
+}
+
+/* ============ Home demo loop ============ */
+const demoCover = makeCover({ bands: ['#f0b020', '#d9c75a', '#9dbf7c', '#a3f3cb'], accents: ['#d8c858', '#688058', '#c4b44e', '#b6dc8c'], ink: '#584820' }, 7);
+(async function demoLoop() {
+  const canvas = $('#demoArt canvas'), typed = $('#demoTyped'), art = $('#demoArt');
+  const word = 'KISS N TELL';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  drawPixelated(canvas, demoCover, 4);
+  if (reduce) { typed.textContent = 'KISS N '; return; }
+  while (true) {
+    art.classList.remove('revealed'); drawPixelated(canvas, demoCover, 4); typed.textContent = '';
+    await sleep(1400);
+    for (let i = 1; i <= word.length; i++) { typed.textContent = word.slice(0, i); await sleep(140 + rand(120)); }
+    await sleep(350);
+    for (const b of [6, 9, 14, 22, 34, 60]) { drawPixelated(canvas, demoCover, b); await sleep(170); }
+    drawPixelated(canvas, demoCover, 0); art.classList.add('revealed');
+    await sleep(3200);
+  }
+})();
+
+/* ============ Last.fm + MusicBrainz ============ */
+async function lfm(method, params) {
+  const u = new URL('https://ws.audioscrobbler.com/2.0/');
+  u.search = new URLSearchParams({ method, api_key: apiKey(), format: 'json', ...params });
+  let res;
+  try { res = await fetch(u); } catch { throw Object.assign(new Error('network'), { code: 'network' }); }
+  const j = await res.json().catch(() => ({}));
+  if (j.error) throw Object.assign(new Error(j.message || 'Last.fm error'), { code: j.error });
+  if (!res.ok) throw Object.assign(new Error('Last.fm error ' + res.status), { code: res.status });
+  return j;
+}
+let mbQueue = Promise.resolve();
+function mb(path) {   // MusicBrainz asks for at most one request per second
+  const run = mbQueue.then(async () => {
+    const r = await fetch('https://musicbrainz.org/ws/2/' + path + (path.includes('?') ? '&' : '?') + 'fmt=json');
+    if (!r.ok) throw new Error('mb ' + r.status); return r.json();
+  });
+  mbQueue = run.catch(() => {}).then(() => sleep(1100));
+  return run;
+}
+const PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
+function pickImage(images) {
+  const list = (images || []).filter(i => i['#text']);
+  const img = list[list.length - 1]?.['#text'] || '';
+  return img && !img.includes(PLACEHOLDER) ? img : '';
+}
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const tryLoad = cors => {
+      const im = new Image(); if (cors) im.crossOrigin = 'anonymous';
+      im.onload = () => resolve({ img: im, readable: cors });
+      im.onerror = () => cors ? tryLoad(false) : reject(new Error('image'));
+      im.src = url;
+    };
+    tryLoad(true);
+  });
+}
+
+/* ============ Hint building ============ */
+function buildHints(t, info) {
+  const banned = [t.artist, t.title, baseTitle(t.title), t.album].map(norm).filter(s => s.length > 2);
+  const clean = s => s && !banned.some(b => norm(s).includes(b));
+  const H = [];
+  const add = (text, late) => { if (clean(text)) H.push({ text, late: !!late }); };
+
+  const ti = info.track, ai = info.artist, mbA = info.mbArtist, rec = info.recording;
+  if (mbA) {
+    const country = mbA.country ? new Intl.DisplayNames(['en'], { type: 'region' }).of(mbA.country) : mbA.area?.name;
+    if (country) add(`This artist is from ${country}`);
+    if (mbA.type === 'Group') add('This artist is a group'); else if (mbA.type === 'Person') add('This artist is a solo act');
+    const begin = mbA['life-span']?.begin; if (begin) add(`This artist started out in ${begin.slice(0, 4)}`);
+  }
+  if (rec) {
+    const d = rec.length === 10 ? new Date(rec + 'T12:00:00') : null;
+    add(d ? `Released ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : `Released in ${rec.slice(0, 4)}`);
+  }
+  if (ti) {
+    const upc = +ti.userplaycount; if (upc > 0) add(`You scrobbled this ${upc === 1 ? 'once' : upc.toLocaleString('en') + ' times'}`);
+    if (ti.userloved === '1') add('You loved this track on Last.fm');
+    if (+ti.listeners) add(`${compact(+ti.listeners)} people have listened to it on Last.fm`);
+    if (+ti.playcount) add(`Scrobbled ${compact(+ti.playcount)} times worldwide`);
+    const ms = +ti.duration; if (ms > 20000) { const s = Math.round(ms / 1000); add(`It's ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} long`); }
+  }
+  const tagsFrom = [...(ti?.toptags?.tag || []), ...(ai?.tags?.tag || [])].map(x => x.name)
+    .filter(n => clean(n) && !/seen live|favou?rite|^\d+s?$|love|best|awesome/i.test(n));
+  const tags = [...new Set(tagsFrom.map(s => s.toLowerCase()))].slice(0, 2);
+  if (tags.length) add(`Tagged ${tags.join(', ')}`);
+  if (ai?.stats?.listeners) add(`The artist has ${compact(+ai.stats.listeners)} listeners on Last.fm`);
+  const sim = (ai?.similar?.artist || []).map(a => a.name).filter(clean).slice(0, 2);
+  if (sim.length) add(`Fans also listen to ${sim.join(' and ')}`);
+  if (info.albumTracks) add(info.albumTracks === 1 ? 'It was released as a single' : `It's on a release with ${info.albumTracks} tracks`);
+  if (t.when) {
+    const mins = Math.round((Date.now() / 1000 - t.when) / 60);
+    const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+    add(mins < 60 ? `You played it ${rtf.format(-mins, 'minute')}` : mins < 2880 ? `You played it ${rtf.format(-Math.round(mins / 60), 'hour')}` : `You played it ${rtf.format(-Math.round(mins / 1440), 'day')}`);
+  } else if (t.nowPlaying) add("You're listening to it right now");
+  const words = baseTitle(t.title).split(/\s+/).filter(Boolean).length;
+  H.push({ text: `The title has ${plural(words, 'word')}`, late: true });
+  const first = [...baseTitle(t.title)].find(ch => /[\p{L}\p{N}]/u.test(ch));
+  if (first) H.push({ text: `The title starts with “${first.toUpperCase()}”`, late: true });
+  return H;
+}
+
+async function gatherInfo(t, user) {
+  const info = {};
+  const jobs = [
+    lfm('track.getInfo', { artist: t.artist, track: t.title, username: user, autocorrect: 1 }).then(j => info.track = j.track),
+    lfm('artist.getInfo', { artist: t.artist, autocorrect: 1 }).then(j => { info.artist = j.artist; return j.artist; })
+      .then(a => a?.mbid ? mb('artist/' + a.mbid) : mb('artist?limit=1&query=' + encodeURIComponent(`artist:"${t.artist}"`)).then(r => r.artists?.[0]))
+      .then(a => info.mbArtist = a),
+    mb('recording?limit=8&query=' + encodeURIComponent(`recording:"${baseTitle(t.title)}" AND artist:"${t.artist}"`))
+      .then(r => { const ds = (r.recordings || []).filter(x => x.score >= 85 && x['first-release-date']).map(x => x['first-release-date']).sort(); info.recording = ds[0]; }),
+  ];
+  if (t.album) jobs.push(lfm('album.getInfo', { artist: t.artist, album: t.album, autocorrect: 1 }).then(j => { const tr = j.album?.tracks?.track; info.albumTracks = Array.isArray(tr) ? tr.length : tr ? 1 : 0; }));
+  await Promise.allSettled(jobs.map(j => withTimeout(j, 6000)));
+  return info;
+}
+
+/* ============ Demo rounds (invented songs, so the game plays anywhere) ============ */
+const DEMO_TRACKS = [
+  { title: 'Paper Lanterns', artist: 'Velvet Atlas', album: 'Paper Lanterns - Single',
+    pal: { bands: ['#1d3b6e', '#3c6fb0', '#f2a65a', '#ffd9a0'], accents: ['#f7c873', '#5b8fd6', '#e9805b'], ink: '#10213f' },
+    hints: ['This artist is from Canada', 'Released 3 March 2025', 'You scrobbled this 12 times', 'Tagged indie pop, dream pop', "It's 3:41 long", '84K people have listened to it on Last.fm', 'It was released as a single'] },
+  { title: 'Night Swim', artist: 'Coral Index', album: 'Low Tide',
+    pal: { bands: ['#04293a', '#064663', '#0f8b8d', '#7ee0c4'], accents: ['#1fb5a6', '#0a5b7a', '#a6f0d6'], ink: '#021a24' },
+    hints: ['This artist is from Australia', 'Released 19 January 2024', 'You scrobbled this 31 times', 'Tagged synthwave, electronic', "It's 4:05 long", "It's on a release with 11 tracks", 'This artist is a group'] },
+  { title: 'Golden Hour Static', artist: 'Mira Okafor', album: 'Golden Hour Static - EP',
+    pal: { bands: ['#5a1a3c', '#b23a48', '#f08a4b', '#fcd581'], accents: ['#ffb26b', '#d9455f', '#ffe3a3'], ink: '#2b0b1d' },
+    hints: ['This artist is from Nigeria', 'Released 8 August 2025', 'You scrobbled this 6 times', 'Tagged alt r&b, soul', "It's 2:58 long", 'This artist is a solo act', "It's on a release with 5 tracks"] },
+];
+
+/* ============ Game state ============ */
+const S = { mode: 'live', user: '', queue: [], qi: 0, round: null, demoOrder: [] };
+
+function show(view) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === view));
+  $('#topStart').hidden = view !== 'home';
+  if (view === 'home') resetTheme();
+  window.scrollTo(0, 0);
+}
+
+function setStatus(el, text, err) { el.textContent = text; el.classList.toggle('err', !!err); }
+
+async function startLive(username) {
+  const status = $('#startStatus');
+  if (!apiKey()) { $('#keyField').hidden = $('#keyHelp').hidden = false; setStatus(status, 'Add a Last.fm API key to continue.', true); $('#apiKeyStart').focus(); return; }
+  if (!username) { setStatus(status, 'Enter your Last.fm username to start.', true); $('#username').focus(); return; }
+  $('#startBtn').disabled = true;
+  try {
+    setStatus(status, 'Looking for ' + username + '…');
+    const u = await lfm('user.getInfo', { user: username });
+    const name = u.user?.name || username;
+    $('#userCheck').hidden = false; $('#userField').classList.add('ok');
+    setStatus(status, `${name} was found. Loading scrobbles…`);
+    const r = await lfm('user.getRecentTracks', { user: name, limit: 100, extended: 0 });
+    const seen = new Set(), queue = [];
+    for (const tr of r.recenttracks?.track || []) {
+      const t = { title: tr.name, artist: tr.artist?.['#text'] || tr.artist?.name, album: tr.album?.['#text'] || '', image: pickImage(tr.image),
+        when: tr.date ? +tr.date.uts : 0, nowPlaying: tr['@attr']?.nowplaying === 'true', url: tr.url };
+      const key = norm(t.artist) + '|' + norm(t.title);
+      if (!t.image || !t.title || seen.has(key)) continue;
+      seen.add(key); queue.push(t);
+    }
+    if (!queue.length) { setStatus(status, `${name} has no recent scrobbles with artwork yet. Scrobble a few songs and try again.`, true); return; }
+    prefs.username = name; store.set({ username: name });
+    Object.assign(S, { mode: 'live', user: name, queue, qi: 0 });
+    show('game'); loadRound();
+    setStatus(status, '');
+  } catch (e) {
+    $('#userCheck').hidden = true; $('#userField').classList.remove('ok');
+    if (e.code === 6) setStatus(status, `No Last.fm user called “${username}”. Check the spelling and try again.`, true);
+    else if (e.code === 10 || e.code === 26) { setStatus(status, 'That API key was rejected by Last.fm. Check it in Settings.', true); $('#keyField').hidden = $('#keyHelp').hidden = false; }
+    else if (e.code === 17) setStatus(status, 'This profile hides its recent listening. Turn off “Hide recent listening” in your Last.fm privacy settings.', true);
+    else if (e.code === 'network') setStatus(status, 'Juggle couldn’t reach Last.fm from this page. Host it on your own site to play with your scrobbles, or try a demo round.', true);
+    else setStatus(status, 'Last.fm returned an error: ' + e.message, true);
+  } finally { $('#startBtn').disabled = false; }
+}
+
+function startDemo() {
+  if (!S.demoOrder.length) S.demoOrder = shuffle(DEMO_TRACKS);
+  Object.assign(S, { mode: 'demo', queue: S.demoOrder.map(d => ({ ...d, image: null })), qi: 0 });
+  show('game'); loadRound();
+}
+
+async function loadRound() {
+  const t = S.queue[S.qi];
+  const R = S.round = { t, src: null, pix: 0, pool: [], shown: [], jumbled: false, done: false, guesses: 0, hintsUsed: 0 };
+  const canvas = $('#gameArt canvas');
+  $('#gameArt').classList.remove('revealed');
+  drawPixelated(canvas, null); $('#artLoader').hidden = false;
+  $('#hintList').innerHTML = ''; $('#guess').value = ''; setStatus($('#gameStatus'), '');
+  $('#guessField').classList.remove('bad', 'ok');
+  setControls(false);
+  const meta = $('#roundMeta'); meta.innerHTML = '';
+  const tag = (text, cls) => { const s = document.createElement('span'); s.className = 'tag' + (cls ? ' ' + cls : ''); s.textContent = text; meta.append(s); };
+  if (S.mode === 'demo') tag('Demo round · invented song', 'demo');
+  else tag(S.qi === 0 ? (t.nowPlaying ? 'Playing now' : 'Your latest scrobble') : `Scrobble ${S.qi + 1} of ${S.queue.length}`);
+  $('#trackLink').textContent = '';
+
+  let info = null;
+  if (S.mode === 'demo') {
+    R.src = makeCover(t.pal, 11 + S.qi * 97);
+    R.readable = true;
+    R.pool = t.hints.map(text => ({ text }));
+    const words = t.title.split(' ').length;
+    R.pool.push({ text: `The title has ${plural(words, 'word')}`, late: true }, { text: `The title starts with “${t.title[0]}”`, late: true });
+    await sleep(500);
+  } else {
+    const [imgRes, inf] = await Promise.allSettled([loadImage(t.image), gatherInfo(t, S.user)]);
+    if (S.round !== R) return;
+    if (imgRes.status === 'fulfilled') { R.src = imgRes.value.img; R.readable = imgRes.value.readable; }
+    info = inf.value || {};
+    R.pool = buildHints(t, info);
+  }
+  if (S.round !== R) return;
+  $('#artLoader').hidden = true;
+  drawPixelated(canvas, R.src, PIX_LEVELS[0]);
+  if (prefs.adaptive && R.src && R.readable) { const seed = seedColor(R.src); if (seed) applyTheme(seed); }
+  // three random opening hints; "title" hints are saved for later
+  const early = shuffle(R.pool.filter(h => !h.late)), late = R.pool.filter(h => h.late);
+  R.pool = [...early, ...late];
+  for (let i = 0; i < 3 && R.pool.length; i++) addHint(true);
+  setControls(true);
+  $('#guess').focus({ preventScroll: true });
+}
+
+function addHint(initial) {
+  const R = S.round, h = R.pool.shift(); if (!h) return;
+  R.shown.push(h); if (!initial) R.hintsUsed++;
+  const li = document.createElement('li'); li.textContent = h.text; $('#hintList').append(li);
+  updateCounts();
+}
+function updateCounts() {
+  const R = S.round; if (!R) return;
+  $('#hintCount').textContent = R.pool.length ? `(${R.pool.length})` : '';
+  $('#hintBtn').disabled = R.done || !R.pool.length;
+  const left = PIX_LEVELS.length - 1 - R.pix;
+  $('#pixCount').textContent = left > 0 ? `(${left})` : '';
+  $('#pixBtn').disabled = R.done || left <= 0 || !R.src;
+  $('#jumbleBtn').disabled = R.done || R.jumbled;
+}
+function setControls(on) {
+  ['#hintBtn', '#pixBtn', '#jumbleBtn', '#giveUpBtn', '#guess'].forEach(s => $(s).disabled = !on);
+  if (on) updateCounts();
+}
+
+$('#hintBtn').onclick = () => addHint(false);
+$('#pixBtn').onclick = () => {
+  const R = S.round; if (R.pix >= PIX_LEVELS.length - 1) return;
+  R.pix++; R.hintsUsed++; drawPixelated($('#gameArt canvas'), R.src, PIX_LEVELS[R.pix]); updateCounts();
+};
+$('#jumbleBtn').onclick = () => {
+  const R = S.round; if (R.jumbled) return; R.jumbled = true; R.hintsUsed++;
+  const title = baseTitle(R.t.title);
+  let j = jumble(title), tries = 0; while (j === title && ++tries < 10) j = jumble(title);
+  const li = document.createElement('li'); li.className = 'jumble';
+  li.append(j); const sm = document.createElement('small'); sm.textContent = 'The title, jumbled'; li.append(sm);
+  $('#hintList').append(li); updateCounts();
+};
+
+let toastTimer;
+function toast(msg) {
+  $('#toastText').textContent = msg; $('#toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('on'), 2600);
+}
+const WRONG = ['That’s not it. Try again.', 'Not this one. Keep guessing.', 'Wrong song. Use a hint if you’re stuck.', 'Close your eyes and listen harder. That’s not it.'];
+$('#guessForm').onsubmit = e => {
+  e.preventDefault();
+  const R = S.round; if (!R || R.done) return;
+  const g = $('#guess').value.trim(); if (!g) return;
+  R.guesses++;
+  if (isCorrect(g, R.t.title)) return finishRound(true);
+  const f = $('#guessField'); f.classList.remove('bad'); void f.offsetWidth; f.classList.add('bad');
+  toast(WRONG[(R.guesses - 1) % WRONG.length]);
+  $('#guess').select();
+};
+$('#giveUpBtn').onclick = () => finishRound(false);
+
+function finishRound(won) {
+  const R = S.round; R.done = true; setControls(false);
+  clearTimeout(toastTimer); $('#toast').classList.remove('on');
+  drawPixelated($('#gameArt canvas'), R.src, 0); $('#gameArt').classList.add('revealed');
+  $('#guessField').classList.toggle('ok', won);
+  if (S.mode === 'live' && R.t.url?.startsWith('https://')) {
+    const a = document.createElement('a'); a.href = R.t.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open this track on Last.fm';
+    $('#trackLink').replaceChildren(a);
+  }
+  const hasNext = S.qi + 1 < S.queue.length;
+  openDialog(d => {
+    const art = document.createElement('div'); art.className = 'result-art';
+    const c = document.createElement('canvas'); c.width = c.height = 400; art.append(c); drawPixelated(c, R.src, 0);
+    const ans = document.createElement('div'); ans.className = 'answer';
+    const h = document.createElement('h2'); h.textContent = won ? 'You got it!' : 'You gave up';
+    const sub = document.createElement('p'); sub.className = 'sub'; sub.textContent = won ? 'The song was' : 'The correct answer was';
+    const ti = document.createElement('p'); ti.className = 'title'; ti.textContent = R.t.title;
+    const by = document.createElement('p'); by.className = 'by'; by.textContent = 'by ' + R.t.artist + (R.t.album && norm(R.t.album) !== norm(R.t.title) ? ' · ' + R.t.album : '');
+    ans.append(h, sub, ti, by);
+    if (won) { const st = document.createElement('p'); st.className = 'stat-line'; st.textContent = `${R.guesses} ${R.guesses === 1 ? 'guess' : 'guesses'} · ${plural(R.hintsUsed, 'extra hint')}`; ans.append(st); }
+    const row = document.createElement('div'); row.className = 'btn-row';
+    const next = document.createElement('button'); next.className = 'btn filled'; next.type = 'button';
+    next.textContent = hasNext ? 'Continue guessing' : (S.mode === 'demo' ? 'Play the demo again' : 'Start over');
+    next.onclick = () => { closeDialog(); if (hasNext) S.qi++; else { S.qi = 0; if (S.mode === 'demo') S.demoOrder = []; } if (S.mode === 'demo' && !hasNext) startDemo(); else loadRound(); };
+    const fin = document.createElement('button'); fin.className = 'btn text'; fin.type = 'button'; fin.textContent = 'Finish guessing';
+    fin.onclick = () => { closeDialog(); S.round = null; show('home'); };
+    row.append(fin, next);
+    d.append(art, ans, row);
+    setTimeout(() => next.focus(), 50);
+  }, { label: won ? 'You got it' : 'You gave up', dismissable: false });
+}
+
+/* ============ Dialogs ============ */
+let lastFocus;
+function openDialog(build, { label, dismissable = true } = {}) {
+  lastFocus = document.activeElement;
+  const scrim = document.createElement('div'); scrim.className = 'scrim';
+  const d = document.createElement('div'); d.className = 'dialog'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', label || '');
+  scrim.append(d); build(d);
+  if (dismissable) { scrim.addEventListener('click', e => { if (e.target === scrim) closeDialog(); }); }
+  scrim.dataset.dismissable = dismissable ? '1' : '';
+  $('#dialogHost').replaceChildren(scrim);
+}
+function closeDialog() { $('#dialogHost').replaceChildren(); lastFocus?.focus?.({ preventScroll: true }); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#dialogHost .scrim')?.dataset.dismissable) closeDialog(); });
+
+$('#openSettings').onclick = () => openDialog(d => {
+  d.innerHTML = `
+    <h2>Settings</h2>
+    <div class="setting">
+      <div class="txt"><b>Match colours to the artwork</b><span>The theme shifts toward the cover of each song you guess.</span></div>
+      <label class="switch"><input type="checkbox" id="setAdaptive" aria-label="Match colours to the artwork"><span class="track"></span><span class="thumb"></span></label>
+    </div>
+    <div class="setting" style="display:block">
+      <div class="txt"><b>Last.fm API key</b><span>Stored only in this browser. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Get a free key</a></span></div>
+      <fieldset class="field"><legend>API key</legend><input id="setKey" autocomplete="off" spellcheck="false" placeholder="${LASTFM_API_KEY ? 'Using the site’s key' : '32-character key'}"></fieldset>
+    </div>
+    <div class="btn-row"><button class="btn tonal" type="button" id="setDone">Done</button></div>`;
+  const ad = d.querySelector('#setAdaptive'), key = d.querySelector('#setKey');
+  ad.checked = prefs.adaptive; key.value = prefs.apiKey;
+  ad.onchange = () => {
+    prefs.adaptive = ad.checked; store.set({ adaptive: ad.checked });
+    const R = S.round;
+    if (!ad.checked) resetTheme();
+    else if (R?.src && R.readable && $('#game').classList.contains('on')) { const s = seedColor(R.src); if (s) applyTheme(s); }
+  };
+  key.oninput = () => { prefs.apiKey = key.value.trim(); store.set({ apiKey: prefs.apiKey }); };
+  d.querySelector('#setDone').onclick = closeDialog;
+  setTimeout(() => ad.focus(), 50);
+}, { label: 'Settings' });
+
+/* ============ Home wiring ============ */
+const userInput = $('#username');
+userInput.value = prefs.username || '';
+if (!apiKey()) { $('#keyField').hidden = $('#keyHelp').hidden = false; }
+$('#apiKeyStart').oninput = e => { prefs.apiKey = e.target.value.trim(); store.set({ apiKey: prefs.apiKey }); };
+userInput.oninput = () => { $('#userCheck').hidden = true; $('#userField').classList.remove('ok'); setStatus($('#startStatus'), ''); };
+$('#startForm').onsubmit = e => { e.preventDefault(); startLive(userInput.value.trim()); };
+$('#topStart').onclick = () => { if (userInput.value.trim()) startLive(userInput.value.trim()); else { userInput.focus(); setStatus($('#startStatus'), 'Enter your Last.fm username to start.', true); } };
+$('#demoBtn').onclick = startDemo;
+$('#homeLogo').onclick = () => { S.round = null; show('home'); };
+</script>
+
+</body></html>
