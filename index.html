@@ -453,7 +453,10 @@ function makeCover(pal, seed) {
 }
 
 /* ============ Home demo loop ============ */
-const demoCover = makeCover({ bands: ['#f0b020', '#d9c75a', '#9dbf7c', '#a3f3cb'], accents: ['#d8c858', '#688058', '#c4b44e', '#b6dc8c'], ink: '#584820' }, 7);
+let demoCover = makeCover({ bands: ['#f0b020', '#d9c75a', '#9dbf7c', '#a3f3cb'], accents: ['#d8c858', '#688058', '#c4b44e', '#b6dc8c'], ink: '#584820' }, 7);
+   const demoImg = new Image();
+demoImg.onload = () => { demoCover = demoImg; };
+demoImg.src = 'https://lastfm-img.freetls.fastly.net/i/u/770x0/bb643b2051e25131c97d225d2d22c540.jpg';
 (async function demoLoop() {
   const canvas = $('#demoArt canvas'), typed = $('#demoTyped'), art = $('#demoArt');
   const word = 'KISS N TELL';
